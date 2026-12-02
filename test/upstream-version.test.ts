@@ -102,3 +102,24 @@ for(const target of ['https://example.com/assets/module.js','/nested/module.js']
   await assert.rejects(discoverUpstream(request),/Unsupported upstream module URL/);
   assert.equal(requests.length,2);
 });
+
+test('discovery follows a startup expression before dynamic imports in loader declarations',async()=>{
+  const sources=chain(1);
+  const loaders=Array.from({length:47},(_,i)=>`l${i}:()=>import('./lazy-${i}.js')`);
+  sources.set('/assets/entry-1.js',`const loaders={${loaders.join(',')}};start(()=>import('./app.js'));`);
+  for(let i=0;i<47;i++)sources.set(`/assets/lazy-${i}.js`,'export {};');
+  sources.set('/assets/app.js',"import './mapping.js';");
+  sources.set('/assets/mapping.js',"const entry={build:'current',version:'0.10.51'};");
+  const {requests,request}=fixture(sources);
+  assert.deepEqual(await discoverUpstream(request),{build:'current',upstreamVersion:'0.10.51'});
+  assert.equal(requests.length,4);
+});
+
+test('a declaration loader remains reachable after an expression import has no mapping',async()=>{
+  const sources=chain(1);
+  sources.set('/assets/entry-1.js',"const load=()=>import('./mapping.js');start(()=>import('./app.js'));");
+  sources.set('/assets/app.js','export {};');
+  sources.set('/assets/mapping.js',"const entry={build:'current',version:'0.10.51'};");
+  const {request}=fixture(sources);
+  assert.deepEqual(await discoverUpstream(request),{build:'current',upstreamVersion:'0.10.51'});
+});

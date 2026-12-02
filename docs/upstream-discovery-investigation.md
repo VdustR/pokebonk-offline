@@ -1,5 +1,25 @@
 # Upstream discovery bound investigation
 
+## December 2 startup import ordering
+
+The [December reporter investigation](https://github.com/VdustR/pokebonk-offline/issues/59)
+reproduced the 48-module rejection on HTML build `mx4gr24k` (SHA-256
+`28b53b6300fa749f013764161dca793c5e443efd84872fa43510ec7bdcb3c092`). Its entry declares 20 dynamic loaders
+before a top-level expression that imports the application. The previous search
+visited all 20 loaders before entering the application and exhausted the shared
+budget before finding its build mapping.
+
+Within each module, the reporter now searches dynamic imports in top-level
+expression statements before those in other statements. Both groups follow
+static dependencies. This ordering is a search heuristic. It does not predict
+which callbacks run. All imports remain eligible within the same budget.
+
+The updated reporter found the exact mapping to 0.10.51 at module 31.
+Both live reads returned identical HTML bytes and matching digests for all
+28 shared modules. Two metadata-only replays reproduced the rejection at 48
+and the match at 31. The [December 1 Actions run](https://github.com/VdustR/pokebonk-offline/actions/runs/46710612551)
+did not retain its build identity, so its graph cannot be compared.
+
 ## November 27 bounded traversal repair
 
 The current [discovery defect](https://github.com/VdustR/pokebonk-offline/issues/55)
