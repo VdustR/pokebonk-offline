@@ -1,5 +1,11 @@
 # pokebonk-offline-builder
 
+## 0.0.30
+
+### Patch Changes
+
+- Update the Electron archive packager's glob and minimatch dependencies.
+
 ## 0.0.29
 
 ### Patch Changes

@@ -16,8 +16,7 @@ function method(module:Record<string,unknown>,name:string) {
 }
 test('the matcher resolved by Electron packaging honors the preprocessing expansion limit',()=>{
   const Constructor=method(matcher,'Minimatch');
-  const parsed=record(Reflect.construct(Constructor,[Array(8).fill('**/../a/b').join('/'),{optimizationLevel:2,braceExpandMax:16}]));
-  assert.ok(list(parsed['set'],row=>row).length<=16,'Glob preprocessing must honor the configured resource limit');
+  assert.throws(()=>Reflect.construct(Constructor,[Array(8).fill('**/../a/b').join('/'),{optimizationLevel:2,braceExpandMax:16}]),RangeError);
   const ordinary=record(Reflect.construct(Constructor,['**/../a/b/**/../c/d',{optimizationLevel:2}]));
   assert.equal(method(ordinary,'match').call(ordinary,'x/a/b/y/c/d'),true);
   assert.equal(method(ordinary,'match').call(ordinary,'x/a/b/y/c/z'),false);
