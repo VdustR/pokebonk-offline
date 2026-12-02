@@ -1,5 +1,11 @@
 # pokebonk-offline-builder
 
+## 0.0.31
+
+### Patch Changes
+
+- Prioritize startup expression imports during bounded upstream version discovery.
+
 ## 0.0.30
 
 ### Patch Changes

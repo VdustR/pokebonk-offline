@@ -40,9 +40,15 @@ export async function discoverUpstream(request:(url:string)=>Promise<Response>=r
     for(const node of nodesOf(tree,'ImportDeclaration')) {
       const target=literal(node.source);if(typeof target==='string')urls.push(new URL(target,url).href);
     }
-    for(const node of nodesOf(tree,'ImportExpression')) {
-      const target=literal(node.source);if(typeof target==='string')dynamicUrls.push(new URL(target,url).href);
+    // Search startup expressions before loader tables declared in the same module.
+    const deferred:string[]=[];
+    for(const statement of tree.body) {
+      const queue=statement.type==='ExpressionStatement'?dynamicUrls:deferred;
+      for(const node of nodesOf(statement,'ImportExpression')) {
+        const target=literal(node.source);if(typeof target==='string')queue.push(new URL(target,url).href);
+      }
     }
+    for(const url of deferred)dynamicUrls.push(url);
   }
   throw new Error('No upstream version matches HTML build');
 }
