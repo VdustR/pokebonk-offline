@@ -1,5 +1,11 @@
 # pokebonk-offline-builder
 
+## 0.0.32
+
+### Patch Changes
+
+- Use the installed minimatch for wildcard file discovery when packaging Electron archives.
+
 ## 0.0.31
 
 ### Patch Changes
