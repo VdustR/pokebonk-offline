@@ -1,5 +1,11 @@
 # pokebonk-offline-builder
 
+## 0.0.34
+
+### Patch Changes
+
+- Update PokéBonk to 0.10.51 (`mx4gr24k`), follow re-partitioned `math` and `services` module ownership, use lexical scope references for dynamic icon inspection, and bundle the Versus UI, live cosmetic layer, and mood portrait resource families.
+
 ## 0.0.33
 
 ### Patch Changes

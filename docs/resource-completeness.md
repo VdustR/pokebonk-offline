@@ -190,3 +190,8 @@ the split application, profile, cosmetics, registry and audio modules. Finite
 form, badge, map, mythic, expedition, interactable-model and music catalogs
 remain mandatory independently of the downloaded manifest. Ordered catalog
 assembly is preserved; the initial roster declaration alone is incomplete.
+
+The [0.10.51 review](upstream-0.10.51-review.md) extends modular ownership
+resolution across `math` and `services`, switches dynamic icon inspection to
+lexical scope references, and adds the Versus UI, live banner glow, animated
+avatar foreground, optional shiny form sprite, and mood portrait families.

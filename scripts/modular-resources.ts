@@ -19,14 +19,17 @@ export function inspectModularFrames(graph:ModuleGraph,menus:GameModule) {
 
 export function inspectModularIcons(graph:ModuleGraph) {
   const factory=one(graph.modules.flatMap(module=>nodesOf(module.tree,'FunctionDeclaration',node=>module.source.slice(node.start,node.end).includes('ui/icons/${')).map(node=>({module,binding:nameOf(node.id),node}))),'icon function');
-  const aliases=new Map<string,string[]>();
+  const aliases=new Map<string,string[]>(),callStarts=new Map<string,Set<number>>();
   for(const module of graph.modules) {
-    const names=module.scope.variables.filter(variable=>variable.defs[0]?.type==='ImportBinding'||module===factory.module&&variable.name===factory.binding).filter(variable=>{
+    const vars=module.scope.variables.filter(variable=>variable.defs[0]?.type==='ImportBinding'||module===factory.module&&variable.name===factory.binding).filter(variable=>{
       try{const binding=graph.resolve(module.name,variable.name);return binding.module.name===factory.module.name&&binding.binding===factory.binding;}catch{return false;}
-    }).map(variable=>variable.name);
-    if(names.length)aliases.set(module.name,names);
+    });
+    if(vars.length) {
+      aliases.set(module.name,vars.map(variable=>variable.name));
+      callStarts.set(module.name,new Set(vars.flatMap(variable=>variable.references.map(ref=>ref.identifier.range?.[0]).filter((pos):pos is number=>pos!==undefined))));
+    }
   }
-  const dynamic=graph.modules.flatMap(module=>nodesOf(module.tree,'CallExpression',node=>aliases.get(module.name)?.includes(maybeName(node.callee)??'')===true&&node.arguments[0]?.type==='BinaryExpression'&&node.arguments[0].operator==='+').map(node=>({module,node,arg:node.arguments[0]})));
+  const dynamic=graph.modules.flatMap(module=>nodesOf(module.tree,'CallExpression',node=>node.callee.type==='Identifier'&&callStarts.get(module.name)?.has(node.callee.start)===true&&node.arguments[0]?.type==='BinaryExpression'&&node.arguments[0].operator==='+').map(node=>({module,node,arg:node.arguments[0]})));
   for(const call of dynamic)if(call.arg?.type==='BinaryExpression'&&!['st-','r-','goal-'].includes(String(literal(call.arg.left))))throw new Error(`Unsupported dynamic icon prefix: ${call.module.name}: ${call.module.source.slice(call.node.start,call.node.end)}`);
   const goalPaths:string[]=[];
   for(const call of dynamic.filter(call=>call.arg?.type==='BinaryExpression'&&literal(call.arg.left)==='goal-')) {
@@ -70,14 +73,14 @@ export function mythicCosmeticIds(values:Record<string,unknown>) {
   return keys.map(key=>`mlook:${key}`);
 }
 
-export function inspectModularAssets(graph:ModuleGraph,assets:Record<string,unknown>,forms:unknown) {
+export function inspectModularAssets(graph:ModuleGraph,assets:Record<string,unknown>,forms:unknown,mythicValues:Record<string,unknown>=assets) {
   const required=new Set<string>();
   const safe=(value:unknown)=>{const token=text(value);if(!/^[\w-]+$/.test(token))throw new Error('Unsafe resource catalog token');return token;};
   const values=Object.values(assets);
   const season=one(values.filter(value=>typeof value==='object'&&value!==null&&'season' in value&&'maxDex' in value&&'biomes' in value),'map region domain');
   if(typeof season!=='object'||season===null||!('biomes' in season))throw new Error('Invalid map domain');
   for(const id of list(season.biomes,safe))required.add(`assets/ui/maps/${id}.webp`);
-  const mythics=one(values.filter((value):value is Record<string,unknown>[]=>Array.isArray(value)&&value.length>0&&value.every(entry=>typeof entry==='object'&&entry!==null&&'key' in entry&&'species' in entry&&'mats' in entry)),'mythic appearance catalog');
+  const mythics=one(Object.values(mythicValues).filter((value):value is Record<string,unknown>[]=>Array.isArray(value)&&value.length>0&&value.every(entry=>typeof entry==='object'&&entry!==null&&'key' in entry&&'species' in entry&&'mats' in entry)),'mythic appearance catalog');
   for(const entry of mythics) {
     const key=safe(entry['key']);required.add(`assets/models/mythic_${key}.glb`);required.add(`assets/mythic/${key}/rig.json`);
     for(const species of list(entry['species'],value=>{if(!Number.isSafeInteger(value)||Number(value)<1)throw new Error('Invalid mythic species');return Number(value);})){required.add(`assets/mythic/${key}/${species}.png`);required.add(`assets/mythic/${key}/p${species}.png`);}
@@ -110,6 +113,55 @@ export function inspectModularAssets(graph:ModuleGraph,assets:Record<string,unkn
   for(const property of modelMap.node.properties){if(property.type!=='Property'||property.value.type!=='ArrayExpression'||typeof literal(property.value.elements[1])!=='number')throw new Error('Invalid interactable model');required.add(`assets/models/${safe(literal(property.value.elements[0]))}.glb`);}
   const music=one(graph.modules.flatMap(module=>nodesOf(module.tree,'ObjectExpression',node=>['menu','ingame1','boss'].every(key=>node.properties.some(property=>property.type==='Property'&&maybeName(property.key)===key))&&node.properties.every(property=>property.type==='Property'&&property.value.type==='ObjectExpression'&&property.value.properties.some(field=>field.type==='Property'&&maybeName(field.key)==='loop'&&typeof literal(field.value)==='number'))).map(node=>({module,node}))),'music loop catalog');
   for(const property of music.node.properties){if(property.type!=='Property')throw new Error('Invalid music catalog');required.add(`assets/music/${safe(maybeName(property.key))}.ogg`);}
+  for(const module of graph.modules) {
+    const fgTemplate=nodesOf(module.tree,'TemplateLiteral',node=>node.quasis[0]?.value.raw==='ui/avatars/'&&node.quasis.at(-1)?.value.raw==='-fg.png');
+    if(fgTemplate.length>0) {
+      const sets=nodesOf(module.tree,'NewExpression',node=>maybeName(node.callee)==='Set'&&node.arguments[0]?.type==='ArrayExpression'&&node.arguments[0].elements.length>0&&node.arguments[0].elements.every(entry=>typeof literal(entry)==='string')&&node.arguments[0].elements.some(entry=>literal(entry)==='visionary'));
+      const avatarSet=one(sets,'animated avatar catalog');
+      if(avatarSet.arguments[0]?.type!=='ArrayExpression')throw new Error('Invalid animated avatar catalog');
+      for(const entry of avatarSet.arguments[0].elements)required.add(`assets/ui/avatars/${safe(literal(entry))}-fg.png`);
+    }
+    const glowTemplate=nodesOf(module.tree,'TemplateLiteral',node=>node.quasis[0]?.value.raw==='ui/banners/'&&node.quasis.at(-1)?.value.raw==='-glow.png');
+    if(glowTemplate.length>0) {
+      for(const node of nodesOf(module.tree,'Literal',node=>'regex' in node&&node.regex!==undefined&&/^\^vp-\(([a-z0-9|-]+)\)\$$/.test(node.regex.pattern))) {
+        const match='regex' in node&&node.regex?node.regex.pattern.match(/^\^vp-\(([a-z0-9|-]+)\)\$$/):null;
+        if(match?.[1])for(const alt of match[1].split('|'))required.add(`assets/ui/banners/vp-${safe(alt)}-glow.png`);
+      }
+    }
+    const introTemplate=nodesOf(module.tree,'TemplateLiteral',node=>node.quasis[0]?.value.raw==='ui/versus/intro-'&&node.quasis.at(-1)?.value.raw==='.jpg');
+    if(introTemplate.length>0) {
+      const wrapper=one(nodesOf(module.tree,'VariableDeclarator',node=>node.init!==null&&node.init!==undefined&&nodesOf(node.init,'TemplateLiteral',t=>t.quasis[0]?.value.raw==='ui/versus/intro-'&&t.quasis.at(-1)?.value.raw==='.jpg').length>0),'versus intro wrapper');
+      const wrapperName=nameOf(wrapper.id);
+      const calls=nodesOf(module.tree,'CallExpression',node=>node.callee.type==='Identifier'&&node.callee.name===wrapperName&&node.arguments.length>0);
+      if(!calls.length)throw new Error('Empty versus intro catalog');
+      for(const call of calls) {
+        const value=literal(call.arguments[0]);
+        if(typeof value!=='number'&&typeof value!=='string')throw new Error('Unsupported dynamic versus intro');
+        required.add(`assets/ui/versus/intro-${safe(String(value))}.jpg`);
+      }
+    }
+  }
+  if(graph.modules.some(module=>nodesOf(module.tree,'TemplateLiteral',node=>node.quasis[0]?.value.raw==='ui/versus/rank-'&&node.quasis.at(-1)?.value.raw==='.png').length>0)) {
+    const rankList=one(graph.modules.flatMap(module=>nodesOf(module.tree,'ArrayExpression',node=>node.elements.length>0&&node.elements.every(entry=>entry?.type==='ObjectExpression'&&['id','short','leader','color','color2'].every(key=>entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)===key))))),'versus rank catalog');
+    for(const entry of rankList.elements) {
+      if(entry?.type!=='ObjectExpression')throw new Error('Invalid versus rank');
+      const idProp=entry.properties.find(property=>property.type==='Property'&&maybeName(property.key)==='id');
+      if(idProp?.type!=='Property')throw new Error('Invalid versus rank id');
+      required.add(`assets/ui/versus/rank-${safe(literal(idProp.value))}.png`);
+    }
+    const champion=one(graph.modules.flatMap(module=>nodesOf(module.tree,'ObjectExpression',node=>['id','short','leader','color','color2'].every(key=>node.properties.some(property=>property.type==='Property'&&maybeName(property.key)===key))&&node.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='id'&&literal(property.value)==='campeon'))),'versus champion rank');
+    const champId=champion.properties.find(property=>property.type==='Property'&&maybeName(property.key)==='id');
+    if(champId?.type==='Property')required.add(`assets/ui/versus/rank-${safe(literal(champId.value))}.png`);
+  }
+  if(graph.modules.some(module=>nodesOf(module.tree,'TemplateLiteral',node=>node.quasis[0]?.value.raw==='ui/versus/tac-'&&node.quasis.at(-1)?.value.raw==='.png').length>0)) {
+    const tactics=one(graph.modules.flatMap(module=>nodesOf(module.tree,'ArrayExpression',node=>node.elements.length>0&&node.elements.every(entry=>entry?.type==='ObjectExpression'&&['id','kind','name','desc'].every(key=>entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)===key))&&entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='kind'&&['main','minor','frag'].includes(String(literal(property.value))))))),'versus tactics catalog');
+    for(const entry of tactics.elements) {
+      if(entry?.type!=='ObjectExpression')throw new Error('Invalid versus tactic');
+      const idProp=entry.properties.find(property=>property.type==='Property'&&maybeName(property.key)==='id');
+      if(idProp?.type!=='Property')throw new Error('Invalid versus tactic id');
+      required.add(`assets/ui/versus/tac-${safe(literal(idProp.value))}.png`);
+    }
+  }
   for(const name of inspectTerrainAssets(graph,assets))required.add(name);
   return [...required].sort();
 }
