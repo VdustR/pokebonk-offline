@@ -37,14 +37,16 @@ if(version!==manifest.upstreamVersion)throw new Error('Snapshot/config version m
 const {statusIcons,reactionIcons}=modules.graph?inspectModularIcons(modules.graph):inspectIconCatalogs(main,config,menus);
 const itemIcons=inspectItemIcons(config,JSON.parse(contents('data/items.json')),modular?.assetContext);
 const treasures=inspectTreasureCatalog(modular?.cosmetics.source??config,modular?.cosmeticContext).map(wheel=>({id:wheel.id,starter:wheel.starter,series:wheel.series,prizes:wheel.prizes.map(prize=>prize.id),cosmetics:wheel.prizes.flatMap(prize=>prize.cosmetics)}));
-const mythicCosmetics=modular?mythicCosmeticIds(modular.assetContext.values):[];
+const mythicCosmetics=modular?mythicCosmeticIds(modular.mythicValues):[];
 const missing=manifest.missingCandidates;
 const bytes=[...files.values()].reduce((sum,value)=>sum+value.length,0);
 const sha=(value:string|Buffer)=>createHash('sha256').update(value).digest('hex');
 if(modular) {
   const patched=patchModularGame(modular,await readFile('dist/runtime/local-backend.js','utf8'));
   for(const [name,source] of patched)files.set(name,Buffer.from(source));
-  files.set(mainKey,Buffer.from(patchOfflineStorageError(patchLiveRunAlias(contents(mainKey),menus))));
+  const backendKey=modular.backend.module.name;
+  files.set(backendKey,Buffer.from(patchLiveRunAlias(contents(backendKey),menus)));
+  files.set(mainKey,Buffer.from(patchOfflineStorageError(contents(mainKey))));
   const friendsModule=one(modular.graph.modules.filter(module=>offlineFriendsRoutes(module.tree).length>0),'friends route module');
   files.set(friendsModule.name,Buffer.from(patchOfflineFriends(contents(friendsModule.name))));
   const frameModule=one(modular.graph.modules.filter(module=>nodesOf(module.tree,'FunctionDeclaration',node=>nodesOf(node,'LogicalExpression',node=>node.operator==='??'&&node.left.type==='MemberExpression'&&maybeName(node.left.property)==='frame'&&node.right.type==='BinaryExpression'&&literal(node.right.left)==='look-').length===1).length>0),'frame renderer module');

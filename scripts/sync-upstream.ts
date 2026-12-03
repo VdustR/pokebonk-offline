@@ -158,7 +158,10 @@ for(const item of Object.values(itemData))if(isRecord(item)&&item['icon']) {
 }
 for(const key of itemIcons)add(key);
 for(const key of inspectMutationAssets(config,modular?.cosmeticContext))add(key);
-if(modular)for(const key of inspectModularAssets(modular.graph,modular.assetContext.values,JSON.parse(contents('data/formsprites.json'))))add(key);
+const formSprites=JSON.parse(contents('data/formsprites.json'));
+if(modular)for(const key of inspectModularAssets(modular.graph,modular.assetContext.values,formSprites,modular.mythicValues))add(key);
+if(isRecord(formSprites)&&isRecord(formSprites['sheets']))for(const id of Object.keys(formSprites['sheets']))if(/^\d+$/.test(id))add(`assets/pmd-forms-shiny/${id}.png`,true);
+for(const mood of Object.keys(info.versions).filter(key=>key.startsWith('portraits-mood/')))for(const id of species)add(`assets/${mood}/${id}.png`,true);
 for(const key of treasureAssetPaths(modular?.cosmetics.source??config,modular?.cosmeticContext))add(key);
 for (const region of Object.keys(info.versions).filter(key => key.startsWith('env/'))) {
   for (const name of region === 'env/common' ? ['atlas.json','atlas.png'] : ['atlas.json','atlas.png','ground.png','cliff.png','path.png']) add(`assets/${region}/${name}`);

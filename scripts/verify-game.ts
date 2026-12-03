@@ -1,6 +1,6 @@
 import {graphCatalogs} from './graph-catalogs.ts';
 import {inspectModularIcons,inspectModularAssets,mythicCosmeticIds} from './modular-resources.ts';
-import {nodesOf,literal,one} from './source.ts';
+import {nodesOf,literal,maybeName,one} from './source.ts';
 import {inspectReleaseIcons} from './release-icons.ts';
 import {treasureAssetPaths,inspectTreasureCatalog} from './treasure-catalog.ts';
 import {parseMetadata,parseManifest} from '../types/metadata.ts';
@@ -33,12 +33,14 @@ const modules=gameModules(new Map(await Promise.all(manifest.files.filter(entry=
 const graphIcons=modules.graph?inspectModularIcons(modules.graph):undefined;
 const {statusIcons,reactionIcons}=graphIcons??inspectIconCatalogs(modules.main.source,modules.config.source,modules.menus.source);
 const assetContext=modules.graph?graphCatalogs(modules.graph,modules.config):undefined;
+const mythicModule=modules.graph?one(modules.graph.modules.filter(module=>nodesOf(module.tree,'ArrayExpression',node=>node.elements.length>0&&node.elements.every(entry=>entry?.type==='ObjectExpression'&&['key','species','mats'].every(key=>entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)===key)))).length>0),'mythic appearance module'):undefined;
+const mythicContext=modules.graph&&mythicModule?graphCatalogs(modules.graph,mythicModule):undefined;
 const cosmetics=modules.graph?one(modules.graph.modules.filter(module=>nodesOf(module.tree,'FunctionDeclaration',node=>node.params.length===4&&['shiny','spectral','classic','m1','m2'].every(style=>nodesOf(node,'SwitchCase',node=>literal(node.test)===style).length>0)).length===1),'wardrobe module'):undefined;
 const cosmeticContext=modules.graph&&cosmetics?graphCatalogs(modules.graph,cosmetics):undefined;
 const itemIcons=inspectItemIcons(modules.config.source,JSON.parse(await readFile(path.join(root,'data/items.json'),'utf8')),assetContext);
-const modularAssets=modules.graph&&assetContext?inspectModularAssets(modules.graph,assetContext.values,JSON.parse(await readFile(path.join(root,'data/formsprites.json'),'utf8'))):[];
+const modularAssets=modules.graph&&assetContext?inspectModularAssets(modules.graph,assetContext.values,JSON.parse(await readFile(path.join(root,'data/formsprites.json'),'utf8')),mythicContext?.values):[];
 const treasures=inspectTreasureCatalog(cosmetics?.source??modules.config.source,cosmeticContext).map(wheel=>({id:wheel.id,starter:wheel.starter,series:wheel.series,prizes:wheel.prizes.map(prize=>prize.id),cosmetics:wheel.prizes.flatMap(prize=>prize.cosmetics)}));
-if(JSON.stringify(meta.treasures)!==JSON.stringify(treasures)||JSON.stringify(meta.mythicCosmetics)!==JSON.stringify(assetContext?mythicCosmeticIds(assetContext.values):[]))throw new Error('Appearance metadata does not match catalogs');
+if(JSON.stringify(meta.treasures)!==JSON.stringify(treasures)||JSON.stringify(meta.mythicCosmetics)!==JSON.stringify(mythicContext?mythicCosmeticIds(mythicContext.values):[]))throw new Error('Appearance metadata does not match catalogs');
 const spriteAssets=inspectAnimatedSprites(JSON.parse(await readFile(path.join(root,'data/sprites.json'),'utf8')));
 const names=new Set(manifest.files.map(entry=>entry.name));
 for(const name of inspectMutationAssets(modules.config.source,cosmeticContext)) {
