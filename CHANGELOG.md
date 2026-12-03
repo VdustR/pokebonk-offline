@@ -1,5 +1,11 @@
 # pokebonk-offline-builder
 
+## 0.0.33
+
+### Patch Changes
+
+- Update cross-spawn to 7.1.2 in the Electron packaging toolchain for safer Windows batch-file handling.
+
 ## 0.0.32
 
 ### Patch Changes
