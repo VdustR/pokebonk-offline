@@ -5,6 +5,7 @@ export interface Profile extends Record<string, unknown> {
   localSandbox?: boolean;
   starter?: number;
   starterJ?: number;
+  starterH?: number;
   johtoForms?: number[];
   lastSpecies?: number;
   league: number[];
@@ -41,4 +42,5 @@ export interface RunResult extends Record<string, unknown> {
     seen?: number[]; forms?: number[]; league?: number[]; shinies?: number[]; classics?: number[];
   };
 }
-export type ProfileAction = {k:'archive';key:string;off:boolean} | {k:'quest';id:string};
+export type ProfileAction = {k:'archive';key:string;off:boolean} | {k:'quest';id:string}
+  | {k:'dc';a:Record<string,unknown>} | {k:'login'} | {k:'pass';lv:number} | {k:'bond';n:number};

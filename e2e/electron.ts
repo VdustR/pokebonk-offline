@@ -1,5 +1,6 @@
 import {nativeDiagnostics} from './native-diagnostics.ts';
 import {checkNativeSmoke} from './smoke-checks.ts';
+import {checkSeasonPlant,checkSeasonScreens} from './season-checks.ts';
 import {parseMetadata} from '../types/metadata.ts';
 import type {ElectronApplication} from 'playwright-core';
 import {_electron as electron} from 'playwright-core';
@@ -69,6 +70,7 @@ try {
   const assertHealthy=()=>{assert.deepEqual(missing,[],'Missing native resource');assert.deepEqual(errors,[],'Native renderer error');};
   if(smoke)await checkNativeSmoke(page,metadata,assertHealthy);
   else {
+  await checkSeasonScreens(page);
   await checkOfflineFriends(page);
   await checkEventAssets(page);
   await page.locator('.dk-btn').click();
@@ -116,6 +118,7 @@ try {
     return next;
   };
   page=await checkRunSaves(page,()=>restart(),async()=>{if(!app)throw Error('Missing native application');await focusNativeInput(app);});
+  await checkSeasonPlant(page);
   page=await checkCorruptRecovery(page,()=>restart(false));
   }
   assert.deepEqual(external,[]);assert.deepEqual(missing,[]);assert.deepEqual(errors,[]);

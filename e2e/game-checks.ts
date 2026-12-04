@@ -6,15 +6,25 @@ import {record,text} from '../types/data.ts';
 import {writeFile} from 'node:fs/promises';
 
 export async function dismissMenuNotices(page: Page) {
-  for(let attempt=0;attempt<3;attempt++) {
-    const gpu=page.getByRole('button',{name:'知道了',exact:true}).first();
-    if(await gpu.isVisible().catch(()=>false))await gpu.click();
-    const tour=page.getByRole('button',{name:/^跳過(?:指南)?/}).first();
-    if(await tour.waitFor({state:'visible',timeout:2000}).then(()=>true,()=>false)) {
+  const gpu=page.getByRole('button',{name:'知道了',exact:true});
+  const welcome=page.locator('.nb-card .nb-later');
+  const daily=page.locator('.dl-modal .dl-foot .btn.ghost');
+  const tour=page.locator('.tour:not(.coach)').getByRole('button',{name:/^跳過/});
+  const notice=gpu.or(welcome).or(daily).or(tour).last();
+  for(let attempt=0;attempt<8;attempt++) {
+    if(!await notice.waitFor({state:'visible',timeout:3000}).then(()=>true,()=>false))return;
+    if(await daily.isVisible()) {
+      await page.keyboard.press('Escape');
+      await page.locator('.dl-modal').waitFor({state:'hidden'});
+    } else if(await tour.isVisible()) {
       await page.keyboard.press('Escape');
       await tour.waitFor({state:'hidden'});
-    }
+    } else if(await welcome.isVisible()) {
+      await page.keyboard.press('Escape');
+      await welcome.waitFor({state:'hidden'});
+    } else if(await gpu.isVisible())await gpu.click();
   }
+  throw new Error('Main-menu notices kept reopening');
 }
 
 export async function loadAchievementCards(page:Page,limit:number) {

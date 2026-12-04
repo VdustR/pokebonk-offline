@@ -29,8 +29,30 @@ export function inspectModularIcons(graph:ModuleGraph) {
       callStarts.set(module.name,new Set(vars.flatMap(variable=>variable.references.map(ref=>ref.identifier.range?.[0]).filter((pos):pos is number=>pos!==undefined))));
     }
   }
-  const dynamic=graph.modules.flatMap(module=>nodesOf(module.tree,'CallExpression',node=>node.callee.type==='Identifier'&&callStarts.get(module.name)?.has(node.callee.start)===true&&node.arguments[0]?.type==='BinaryExpression'&&node.arguments[0].operator==='+').map(node=>({module,node,arg:node.arguments[0]})));
-  for(const call of dynamic)if(call.arg?.type==='BinaryExpression'&&!['st-','r-','goal-'].includes(String(literal(call.arg.left))))throw new Error(`Unsupported dynamic icon prefix: ${call.module.name}: ${call.module.source.slice(call.node.start,call.node.end)}`);
+  const dynamic=graph.modules.flatMap(module=>nodesOf(module.tree,'CallExpression',node=>node.callee.type==='Identifier'&&callStarts.get(module.name)?.has(node.callee.start)===true)
+    .flatMap(node=>nodesOf(node.arguments[0]?.type==='ConditionalExpression'?node.arguments[0]:node.arguments[0]?.type==='BinaryExpression'?node.arguments[0]:undefined,'BinaryExpression',arg=>arg.operator==='+')
+      .map(arg=>({module,node,arg}))));
+  const daycareDomains=new Map([
+    ['dct-', ['id','flavor','hours','cost','lv']],
+    ['dcb-', ['id','flavor','hours','yield','gold']],
+    ['dc-job-', ['id','build','lv','types']]
+  ]);
+  const daycareIcons=new Set<string>();
+  for(const call of dynamic) {
+    const prefix=String(literal(call.arg.left));
+    if(['st-','r-','goal-'].includes(prefix))continue;
+    if(prefix==='mut-'&&call.node.arguments[0]?.type==='ConditionalExpression'&&literal(call.node.arguments[0].consequent)==='crown')continue;
+    const fields=daycareDomains.get(prefix);
+    if(!fields)throw new Error(`Unsupported dynamic icon prefix: ${call.module.name}: ${call.module.source.slice(call.node.start,call.node.end)}`);
+    const catalog=one(graph.modules.flatMap(module=>nodesOf(module.tree,'ArrayExpression',array=>array.elements.length>0&&array.elements.every(entry=>entry?.type==='ObjectExpression'&&fields.every(key=>entry.properties.some(field=>field.type==='Property'&&maybeName(field.key)===key))))),'daycare icon catalog '+prefix);
+    for(const entry of catalog.elements) {
+      if(entry?.type!=='ObjectExpression')throw new Error('Invalid daycare catalog');
+      const field=entry.properties.find(field=>field.type==='Property'&&maybeName(field.key)==='id');
+      const id=field?.type==='Property'?literal(field.value):undefined;
+      if(typeof id!=='string'||!/^[-\w]+$/.test(id))throw new Error('Invalid daycare icon identifier');
+      daycareIcons.add(`assets/ui/icons/${prefix}${id}.png`);
+    }
+  }
   const goalPaths:string[]=[];
   for(const call of dynamic.filter(call=>call.arg?.type==='BinaryExpression'&&literal(call.arg.left)==='goal-')) {
     const renderer=one(nodesOf(call.module.tree,'FunctionDeclaration',node=>node.start<call.node.start&&node.end>call.node.end),'goal icon renderer');
@@ -63,7 +85,7 @@ export function inspectModularIcons(graph:ModuleGraph) {
   for(const ids of [statuses,reactions])if(!ids.length||new Set(ids).size!==ids.length||ids.some(id=>!/^\w[\w-]*$/.test(id)))throw new Error('Invalid icon catalog');
   const releaseModules=graph.modules.filter(module=>nodesOf(module.tree,'ArrayExpression',node=>['new','better','fix'].every(id=>node.elements.some(entry=>entry?.type==='ObjectExpression'&&entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='id'&&literal(property.value)===id)))).length>0);
   const release=inspectReleaseIcons(one(releaseModules,'release category module').source);
-  return {aliases,goalIcons:[...new Set(goalPaths)],statusIcons:statuses.map(id=>`assets/ui/icons/st-${id}.png`),reactionIcons:reactions.map(id=>`assets/ui/icons/r-${id}.png`),releaseIcons:release};
+  return {aliases,daycareIcons:[...daycareIcons],goalIcons:[...new Set(goalPaths)],statusIcons:statuses.map(id=>`assets/ui/icons/st-${id}.png`),reactionIcons:reactions.map(id=>`assets/ui/icons/r-${id}.png`),releaseIcons:release};
 }
 
 export function mythicCosmeticIds(values:Record<string,unknown>) {
@@ -73,11 +95,16 @@ export function mythicCosmeticIds(values:Record<string,unknown>) {
   return keys.map(key=>`mlook:${key}`);
 }
 
-export function inspectModularAssets(graph:ModuleGraph,assets:Record<string,unknown>,forms:unknown,mythicValues:Record<string,unknown>=assets) {
+export function seasonModule(graph:ModuleGraph) {
+  return one(graph.modules.filter(module=>nodesOf(module.tree,'ObjectExpression',node=>
+    ['season','maxDex','biomes'].every(key=>node.properties.some(field=>field.type==='Property'&&maybeName(field.key)===key))
+  ).length>0),'season definition module');
+}
+
+export function inspectModularAssets(graph:ModuleGraph,assets:Record<string,unknown>,forms:unknown,mythicValues:Record<string,unknown>=assets,seasonValues:Record<string,unknown>=assets) {
   const required=new Set<string>();
   const safe=(value:unknown)=>{const token=text(value);if(!/^[\w-]+$/.test(token))throw new Error('Unsafe resource catalog token');return token;};
-  const values=Object.values(assets);
-  const season=one(values.filter(value=>typeof value==='object'&&value!==null&&'season' in value&&'maxDex' in value&&'biomes' in value),'map region domain');
+  const season=one(Object.values(seasonValues).filter(value=>typeof value==='object'&&value!==null&&'season' in value&&'maxDex' in value&&'biomes' in value),'map region domain');
   if(typeof season!=='object'||season===null||!('biomes' in season))throw new Error('Invalid map domain');
   for(const id of list(season.biomes,safe))required.add(`assets/ui/maps/${id}.webp`);
   const mythics=one(Object.values(mythicValues).filter((value):value is Record<string,unknown>[]=>Array.isArray(value)&&value.length>0&&value.every(entry=>typeof entry==='object'&&entry!==null&&'key' in entry&&'species' in entry&&'mats' in entry)),'mythic appearance catalog');

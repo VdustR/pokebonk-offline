@@ -195,3 +195,6 @@ The [0.10.51 review](upstream-0.10.51-review.md) extends modular ownership
 resolution across `math` and `services`, switches dynamic icon inspection to
 lexical scope references, and adds the Versus UI, live banner glow, animated
 avatar foreground, optional shiny form sprite, and mood portrait families.
+
+The [0.11.3 review](upstream-0.11.3-review.md) covers the Season 5 catalogs,
+regional panorama layers, daycare, battle pass and banner thumbnails.

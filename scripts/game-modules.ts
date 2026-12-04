@@ -9,7 +9,10 @@ export function gameModules(files:ReadonlyMap<string,Uint8Array>) {
     const graph=moduleGraph(files);
     const main=one(graph.modules.filter(module=>nodesOf(module.tree,'AwaitExpression',node=>node.argument.type==='CallExpression'&&node.argument.callee.type==='MemberExpression'&&maybeName(node.argument.callee.property)==='boot').length===1),'snapshot application module');
     const menus=one(graph.modules.filter(module=>nodesOf(module.tree,'MethodDefinition',node=>maybeName(node.key)==='claimable').length===1),'snapshot menu module');
-    const config=one(graph.modules.filter(module=>module!==main&&module!==menus&&module.source.includes('slot-move')),'snapshot configuration module');
+    const config=one(graph.modules.filter(module=>nodesOf(module.tree,'ObjectExpression',entry=>
+      entry.properties.some(field=>field.type==='Property'&&maybeName(field.key)==='id'&&literal(field.value)==='slot-move')
+      &&['max','cost'].every(key=>entry.properties.some(field=>field.type==='Property'&&maybeName(field.key)===key))
+    ).length>0),'snapshot configuration module');
     return {main,menus,config,menuPath:undefined,graph};
   }
   const main=one(legacy,'snapshot application module');

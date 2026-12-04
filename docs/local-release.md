@@ -31,7 +31,8 @@ desktop archives and one signed APK, plus `release-info.json` and `SHA256SUMS.tx
 2. Apply any required Changeset and commit the reviewed source. For a focused
    source-native check, run `pnpm build`, prepare/verify the candidate, then run
    `node e2e/electron.ts build/game --smoke`. This uses a disposable profile and
-   checks the unlock counts plus Forest, Furia, Plateado and New Island Boss Rush.
+   checks the unlock counts and starts eight maps, including the four added
+   with Season 5 and New Island Boss Rush.
    It does not establish full packaged acceptance. Use
    `pnpm release:local prepare` to validate a PR before integration. This creates
    local artifacts and a receipt; it never publishes.

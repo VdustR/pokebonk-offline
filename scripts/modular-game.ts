@@ -1,4 +1,4 @@
-import {mythicCosmeticIds} from './modular-resources.ts';
+import {seasonModule,mythicCosmeticIds} from './modular-resources.ts';
 import type {AnyNode} from 'acorn';
 import {graphCatalogs} from './graph-catalogs.ts';
 import type {ModuleGraph,GameModule} from './module-graph.ts';
@@ -12,8 +12,10 @@ export function inspectModularGame(graph:ModuleGraph,main:GameModule,menus:GameM
     let value=contexts.get(module.name);if(!value){value=graphCatalogs(graph,module);contexts.set(module.name,value);}return value;
   };
   const cosmetics=one(graph.modules.filter(module=>nodesOf(module.tree,'FunctionDeclaration',node=>node.params.length===4&&['shiny','spectral','classic','m1','m2'].every(style=>nodesOf(node,'SwitchCase',node=>literal(node.test)===style).length>0)).length===1),'wardrobe module');
-  const rosterModule=one(graph.modules.filter(module=>nodesOf(module.tree,'ArrayExpression',node=>node.elements.some(entry=>entry?.type==='ObjectExpression'&&entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='kit')&&entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='passive'))).length>0),'League roster module');
+  const rosterModule=one(graph.modules.filter(module=>nodesOf(module.tree,'ArrayExpression',node=>node.elements.some(entry=>entry?.type==='ObjectExpression'&&entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='start'&&(literal(property.value)===true||property.value.type==='UnaryExpression'&&property.value.operator==='!'&&literal(property.value.argument)===0))&&entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='kit')&&entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)==='passive'))).length>0),'League roster module');
   const mythicModule=one(graph.modules.filter(module=>nodesOf(module.tree,'ArrayExpression',node=>node.elements.length>0&&node.elements.every(entry=>entry?.type==='ObjectExpression'&&['key','species','mats'].every(key=>entry.properties.some(property=>property.type==='Property'&&maybeName(property.key)===key)))).length>0),'mythic appearance module');
+  const versionModule=one(graph.modules.filter(module=>nodesOf(module.tree,'ObjectExpression',node=>['data/pokemon.json','pmd','models'].every(key=>node.properties.some(p=>p.type==='Property'&&maybeName(p.key)===key))).length>0),'asset version module');
+  const seasonContext=context(seasonModule(graph));
   const assetContext=context(config),cosmeticContext=context(cosmetics),rosterContext=context(rosterModule),mythicContext=context(mythicModule);
   const arraysOf=(values:Record<string,unknown>)=>Object.entries(values).filter((entry):entry is [string,Record<string,unknown>[]]=>objectArray(entry[1]));
   const array=(values:Record<string,unknown>,predicate:(entries:Record<string,unknown>[])=>boolean,label:string)=>one(arraysOf(values).filter(([,entries])=>predicate(entries)),label);
@@ -21,9 +23,9 @@ export function inspectModularGame(graph:ModuleGraph,main:GameModule,menus:GameM
   const [labName,labRaw]=array(assetContext.values,entries=>entries.some(entry=>entry['id']==='slot-move')&&entries.every(entry=>entry['max']&&entry['cost']),'Lab catalog');
   const [itemsName,itemsRaw]=array(assetContext.values,entries=>entries.some(entry=>entry['key']==='soda-pop')&&entries.every(entry=>entry['price']),'shop catalog');
   const [biomesName,biomesRaw]=array(assetContext.values,entries=>entries.some(entry=>entry['id']==='forest'&&entry['size']),'biome catalog');
-  const object=(predicate:(entry:Record<string,unknown>)=>boolean,label:string)=>one(Object.values(assetContext.values).filter(isRecord).filter(predicate),label);
-  const seasonRaw=object(entry=>Boolean(entry['maxDex']&&entry['season']),'generation limit');
-  const versions=stringMap(object(entry=>Boolean(entry['data/pokemon.json']&&entry['models']&&entry['pmd']),'asset versions'));
+  const object=(values:Record<string,unknown>,predicate:(entry:Record<string,unknown>)=>boolean,label:string)=>one(Object.values(values).filter(isRecord).filter(predicate),label);
+  const seasonRaw=object(seasonContext.values,entry=>Boolean(entry['maxDex']&&entry['season']),'generation limit');
+  const versions=stringMap(object(context(versionModule).values,entry=>Boolean(entry['data/pokemon.json']&&entry['models']&&entry['pmd']),'asset versions'));
   const locate=(type:'FunctionDeclaration'|'VariableDeclarator',predicate:(node:AnyNode,module:GameModule)=>boolean,label:string)=>one(graph.modules.flatMap(module=>nodesOf(module.tree,type,node=>predicate(node,module)).map(node=>({module,binding:nameOf(node.id),node}))),label);
   const profile=locate('FunctionDeclaration',node=>nodesOf(node,'ReturnStatement',node=>node.argument?.type==='ObjectExpression'&&['stardust','lab','league','lastSpecies','settings'].every(key=>node.argument?.type==='ObjectExpression'&&node.argument.properties.some(property=>property.type==='Property'&&maybeName(property.key)===key))).length>0,'profile factory');
   const registry=locate('VariableDeclarator',node=>{
@@ -55,10 +57,16 @@ export function inspectModularGame(graph:ModuleGraph,main:GameModule,menus:GameM
   const score=graph.resolve(main.name,nameOf(scoreCall.callee));
   const looks=one(nodesOf(cosmetics.tree,'FunctionDeclaration',node=>node.params.length===4&&['shiny','spectral','classic','m1','m2'].every(style=>nodesOf(node,'SwitchCase',node=>literal(node.test)===style).length>0)),'wardrobe eligibility');
   const binding=(name:string)=>graph.resolve(config.name,name);
-  const bindings={roster:graph.resolve(rosterModule.name,rosterName),lab:binding(labName),items:binding(itemsName),biomes:binding(biomesName),profile,registry,season,score,quests:questBinding,refresh,task};
+  const seasonActions=Object.fromEntries(Object.entries({daycare:'daycareAct',pass:'claimPass',login:'claimLogin',bond:'claimBond'}).flatMap(([role,name])=>{
+    const methods=nodesOf(menus.tree,'MethodDefinition',node=>maybeName(node.key)===name);
+    if(!methods.length)return [];
+    const reducer=one(nodesOf(one(methods,name),'CallExpression',call=>call.callee.type==='Identifier'&&call.arguments[0]?.type==='MemberExpression'&&maybeName(call.arguments[0].property)==='profile'),name+' profile reducer');
+    return [[role,graph.resolve(menus.name,nameOf(reducer.callee))] as const];
+  }));
+  const bindings={roster:graph.resolve(rosterModule.name,rosterName),lab:binding(labName),items:binding(itemsName),biomes:binding(biomesName),profile,registry,season,score,quests:questBinding,refresh,task,...seasonActions};
   const [,medalRanks]=array(assetContext.values,entries=>entries.some(entry=>entry['id']==='champion')&&entries.every(entry=>entry['id']&&entry['name']&&entry['icon']),'medal ranks');
   const events=(Object.values(cosmeticContext.values).filter(objectArray).find(entries=>entries.some(entry=>entry['id']==='halloween26'&&entry['start']&&entry['end']))??[]).map(entry=>({...entry,start:text(entry['start']),end:text(entry['end'])}));
-  return {tree:menus.tree,appTree:main.tree,configTree:config.tree,graph,main,menus,config,cosmetics,assetContext,cosmeticContext,mythicValues:mythicContext.values,contexts,bindings,backend,looks,questProgress,refresh,task,events,quests,medalRanks,
+  return {tree:menus.tree,appTree:main.tree,configTree:config.tree,graph,main,menus,config,versionModule,seasonContext,cosmetics,assetContext,cosmeticContext,mythicValues:mythicContext.values,contexts,bindings,seasonActions,backend,looks,questProgress,refresh,task,events,quests,medalRanks,
     roster:rosterRaw.map(entry=>({id:finite(entry['id'])})),lab:labRaw.map(entry=>({id:text(entry['id']),max:finite(entry['max'])})),items:itemsRaw.map(entry=>({key:text(entry['key'])})),
     biomes:biomesRaw.map(entry=>({id:text(entry['id']),...(entry['size']===undefined?{}:{size:finite(entry['size'])})})),season:{season:finite(seasonRaw['season']),maxDex:finite(seasonRaw['maxDex'])},versions,
     values:Object.fromEntries([...contexts].flatMap(([name,context])=>Object.entries(context.values).map(([key,value])=>[name+':'+key,value])))};
@@ -98,13 +106,14 @@ export function patchModularGame(info:ModularGame,template:string) {
   }),'refresh task binding').name;
   add(info.refresh.module,{start:refresh.body.end-1,end:refresh.body.end-1,text:`if(${taskProfile}.localSandbox)for(const period of ['daily','weekly']){${taskProfile}[period].prog=${taskProfile}[period].ids.map(id=>${taskName}(id).goal);${taskProfile}[period].claimed=[1,1,1,1];}`});
   add(info.cosmetics,{start:info.looks.body.start+1,end:info.looks.body.start+1,text:`if(${nameOf(info.looks.params[0])}.localSandbox&&${nameOf(info.looks.params[0])}.league.includes(${nameOf(info.looks.params[1])}))return true;`});
-  const urls=nodesOf(info.config.tree,'VariableDeclarator',node=>node.init?.type==='ArrowFunctionExpression'&&node.init.body.type==='TemplateLiteral'&&/assets\/|data\//.test(info.config.source.slice(node.init.body.start,node.init.body.end)));
+  const urls=nodesOf(info.versionModule.tree,'VariableDeclarator',node=>node.init?.type==='ArrowFunctionExpression'&&node.init.body.type==='TemplateLiteral'&&/assets\/|data\//.test(info.versionModule.source.slice(node.init.body.start,node.init.body.end)));
   if(urls.length!==2)throw new Error('Unsupported asset URL factories');
-  for(const node of urls){const body=requireNode(node.init,'ArrowFunctionExpression').body;add(info.config,{start:body.start,end:body.end,text:`new URL(${info.config.source.slice(body.start,body.end)},document.baseURI).href`});}
+  for(const node of urls){const body=requireNode(node.init,'ArrowFunctionExpression').body;add(info.versionModule,{start:body.start,end:body.end,text:`new URL(${info.versionModule.source.slice(body.start,body.end)},document.baseURI).href`});}
   const output=new Map<string,string>();
   for(const module of info.graph.modules)if(modifications.has(module.name)||suffix.has(module.name))output.set(module.name,edits(module.source,modifications.get(module.name)??[])+'\n'+(suffix.get(module.name)??[]).join('\n'));
   if(nodes(info.backend.module.tree,node=>maybeName(node)==='createLocalSandboxBackend').length)throw new Error('Backend import collision');
   output.set(info.backend.module.name,`import {createLocalSandboxBackend} from './offline-backend.js';\n`+text(output.get(info.backend.module.name)));
-  output.set('assets/offline-backend.js',imports.join('\n')+'\n'+shim+'\nexport {createLocalSandboxBackend};');
+  const reducers=Object.keys(info.seasonActions).map(key=>key+':__local_'+key).join(',');
+  output.set('assets/offline-backend.js',imports.join('\n')+'\n'+shim+`\nconst createSnapshotBackend=()=>createLocalSandboxBackend({${reducers}});\nexport {createSnapshotBackend as createLocalSandboxBackend};`);
   return output;
 }

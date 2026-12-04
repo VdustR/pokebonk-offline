@@ -34,8 +34,15 @@ function localResult(value:unknown):LocalRunResult {
   return {...result,progress:{...progress,counters,seen:ids('seen'),forms:ids('forms'),league:ids('league'),shinies:ids('shinies'),classics:ids('classics')}};
 }
 
-// Injected into the pinned game module; all state and results stay local.
+interface LocalSeasonActions {
+  daycare?(profile:LocalProfile,action:Record<string,unknown>,now:number,registry:typeof __REGISTRY__):unknown;
+  login?(profile:LocalProfile,now:number):unknown;
+  pass?(profile:LocalProfile,level:number,now:number):unknown;
+  bond?(profile:LocalProfile,milestone:number):unknown;
+}
 class LocalSandboxBackend implements LocalBackendContract {
+  private readonly seasonActions:LocalSeasonActions;
+  constructor(seasonActions:LocalSeasonActions) { this.seasonActions=seasonActions; }
   kind = 'local';
   clockSkew = 0;
   current: LocalReadyProfile | null = null;
@@ -67,6 +74,7 @@ class LocalSandboxBackend implements LocalBackendContract {
     for(const member of __ROSTER__)profile.wins[member.id]=(profile.wins[member.id]??0)|0b111;
     profile.unlocked = [...new Set(__ROSTER__.map(member => (__REGISTRY__.get(member.id).family || __REGISTRY__.root(member.id).id)))];
     profile.seen = __REGISTRY__.pokemon.map(mon => mon.id);
+    if(__ROSTER__.some(member=>member.id===252))profile.starterH=profile.starterH||252;
     if(__ROSTER__.some(member=>member.id===152)) {
       profile.starterJ=profile.starterJ||152;
       profile.johtoForms=[...profile.seen];
@@ -125,7 +133,7 @@ class LocalSandboxBackend implements LocalBackendContract {
       runs:localList(merged['runs'] ?? [], entry => {const run=localObject(entry);return {...run,id:localString(run['id'])};}),
       stardust:localNumber(merged['stardust'] ?? 0),totalStardust:localNumber(merged['totalStardust'] ?? 0),
     };
-    for (const key of ['starter','starterJ','lastSpecies'] as const) if (merged[key] !== undefined) profile[key] = localNumber(merged[key]);
+    for (const key of ['starter','starterJ','starterH','lastSpecies'] as const) if (merged[key] !== undefined) profile[key] = localNumber(merged[key]);
     for (const key of ['daily','weekly'] as const) if (merged[key] !== undefined) {
       const period=localObject(merged[key]);
       profile[key]={...period,ids:localList(period['ids'],localString),prog:localList(period['prog'] ?? [],localNumber),claimed:localList(period['claimed'] ?? [],localNumber)};
@@ -265,15 +273,20 @@ class LocalSandboxBackend implements LocalBackendContract {
     }
   }
   async actions(_account: unknown, actions: LocalProfileAction[]) {
+    const profile=structuredClone(this.profile),now=Date.now();
     for (const action of actions) {
       if (action.k === 'archive') {
-        const disabled = new Set(this.profile.itemsOff);
+        const disabled = new Set(profile.itemsOff);
         action.off ? disabled.add(action.key) : disabled.delete(action.key);
-        this.profile.itemsOff = [...disabled];
+        profile.itemsOff = [...disabled];
       }
-      if (action.k === 'quest') this.profile.quests[action.id] = 1;
+      if (action.k === 'quest') profile.quests[action.id] = 1;
+      if (action.k === 'dc') this.seasonActions.daycare?.(profile,action.a,now,__REGISTRY__);
+      if (action.k === 'login') this.seasonActions.login?.(profile,now);
+      if (action.k === 'pass') this.seasonActions.pass?.(profile,action.lv,now);
+      if (action.k === 'bond') this.seasonActions.bond?.(profile,action.n);
     }
-    return this.persist();
+    return this.persist(profile);
   }
   async buyLab() { return this.persist(); }
   async buyItem() { return this.persist(); }
@@ -294,8 +307,8 @@ class LocalSandboxBackend implements LocalBackendContract {
     board:{entries:[],me:null,players:0},week:{entries:[],me:null,players:0},clans:{entries:[],me:null,clans:0} }; }
 }
 
-function createLocalSandboxBackend() {
-  const backend = new LocalSandboxBackend();
+function createLocalSandboxBackend(seasonActions:LocalSeasonActions={}) {
+  const backend = new LocalSandboxBackend(seasonActions);
   return new Proxy(backend, {
     get(target, key, receiver): unknown {
       if (key in target || typeof key !== 'string' || key === 'then') return Reflect.get(target, key, receiver);

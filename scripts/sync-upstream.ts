@@ -90,7 +90,21 @@ console.log(`Collecting upstream ${buildId}`);
 // Follow Vite's module graph, CSS URLs, and HTML assets, including lazy language modules.
 const pending = new Set<string>();
 function discover(text: string, parent: string) {
-  if(parent.endsWith('.js'))for(const node of [...nodesOf(ast(text),'ImportDeclaration'),...nodesOf(ast(text),'ImportExpression')]){const value=literal(node.source);if(typeof value==='string'&&value.endsWith('.json')){const url=new URL(value,new URL(parent,origin));if(url.origin===origin)pending.add(url.pathname);}}
+  if(parent.endsWith('.js')) {
+    const tree=ast(text);
+    const imports=[...nodesOf(tree,'ImportDeclaration'),...nodesOf(tree,'ImportExpression')].map(node=>node.source);
+    const relativeUrls=nodesOf(tree,'NewExpression',node=>{
+      const base=node.arguments[1];
+      return maybeName(node.callee)==='URL'&&base?.type==='MemberExpression'&&maybeName(base.property)==='url'
+        &&base.object.type==='MetaProperty'&&base.object.meta.name==='import'&&base.object.property.name==='meta';
+    }).map(node=>node.arguments[0]);
+    for(const reference of [...imports,...relativeUrls]) {
+      const value=literal(reference);
+      if(typeof value!=='string'||!value.endsWith('.json'))continue;
+      const url=new URL(value,new URL(parent,origin));
+      if(url.origin===origin)pending.add(url.pathname);
+    }
+  }
   const pattern = /["'`(]((?:\.?\.?\/|\/assets\/|\/icons\/)[A-Za-z0-9_./-]+\.(?:js|css|png|svg|webp|woff2?|ico|webmanifest))(?:["'`)\s?])/g;
   for (const match of text.matchAll(pattern)) {
     const url = new URL(textValue(match[1]), new URL(parent, origin));
@@ -159,7 +173,7 @@ for(const item of Object.values(itemData))if(isRecord(item)&&item['icon']) {
 for(const key of itemIcons)add(key);
 for(const key of inspectMutationAssets(config,modular?.cosmeticContext))add(key);
 const formSprites=JSON.parse(contents('data/formsprites.json'));
-if(modular)for(const key of inspectModularAssets(modular.graph,modular.assetContext.values,formSprites,modular.mythicValues))add(key);
+if(modular)for(const key of inspectModularAssets(modular.graph,modular.assetContext.values,formSprites,modular.mythicValues,modular.seasonContext.values))add(key);
 if(isRecord(formSprites)&&isRecord(formSprites['sheets']))for(const id of Object.keys(formSprites['sheets']))if(/^\d+$/.test(id))add(`assets/pmd-forms-shiny/${id}.png`,true);
 for(const mood of Object.keys(info.versions).filter(key=>key.startsWith('portraits-mood/')))for(const id of species)add(`assets/${mood}/${id}.png`,true);
 for(const key of treasureAssetPaths(modular?.cosmetics.source??config,modular?.cosmeticContext))add(key);
@@ -188,7 +202,7 @@ for(const style of (modules.graph?inspectModularFrames(modules.graph,modules.men
 const graphIcons=modules.graph?inspectModularIcons(modules.graph):undefined;
 const legacyIcons=graphIcons?undefined:inspectIconCatalogs(main,config,menus);
 const {statusIcons,reactionIcons}=graphIcons??inspectIconCatalogs(main,config,menus);
-for(const key of [...statusIcons,...reactionIcons,...(graphIcons?.goalIcons??[]),...(graphIcons?.releaseIcons??inspectReleaseIcons(menus))])add(key);
+for(const key of [...statusIcons,...reactionIcons,...(graphIcons?.goalIcons??[]),...(graphIcons?.daycareIcons??[]),...(graphIcons?.releaseIcons??inspectReleaseIcons(menus))])add(key);
 for (const tree of allTrees) {
   for (const call of nodesOf(tree, 'CallExpression')) {
     const method = call.callee.type === 'MemberExpression' ? maybeName(call.callee.property) : maybeName(call.callee);

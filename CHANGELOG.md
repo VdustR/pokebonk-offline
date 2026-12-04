@@ -1,5 +1,11 @@
 # pokebonk-offline-builder
 
+## 0.0.35
+
+### Patch Changes
+
+- Update PokéBonk to 0.11.3 (`mx8vpoyp`). Include Season 5 maps, League members, daycare resources, battle pass cosmetics, and banner thumbnails in the offline edition.
+
 ## 0.0.34
 
 ### Patch Changes
