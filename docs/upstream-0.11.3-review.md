@@ -54,7 +54,8 @@ rankings and clan activity retain the offline edition's existing limits.
 
 ## Candidate verification
 
-The accepted candidate contains 8,263 pristine files. Its snapshot digest is
+The first candidate to pass all eight map checks contains 8,263 pristine
+files. Its snapshot digest is
 `f6195bb45e84271d36d35aed48a8a5c96d62a411af347af6a376ccea729e0b0c`.
 The contract covers 197 source inputs and 5,027 required paths. Preparation
 with upstream fetches disabled produced 8,266 payload files (271.8 MiB).
@@ -62,3 +63,12 @@ All 8,266 hashes passed. All eight native smoke maps entered gameplay, with
 zero failed resources, renderer errors or external requests. A separate
 disposable native profile opened the battle pass and daycare, planted a berry
 and retained the plant across a complete app restart.
+
+A separate native run opened all nine appearance tabs. The frame tab
+requested 31 additional PNGs absent from this candidate. The looks catalog
+generates three explicit frames for each of species 377 through 386. The
+friendship renderer maps its species-specific frame keys to one shared
+`ui/frames/mf.png`. The other eight tabs decoded their images.
+The contract now requires these 31 paths. This candidate cannot be released
+until their original bytes have been acquired and the expanded contract,
+appearance picker and packaged native acceptance pass.
