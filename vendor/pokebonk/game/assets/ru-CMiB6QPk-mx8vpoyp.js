@@ -1,1 +1,0 @@
-var e=new URL(`ru-Bfuv-159-mx8vpoyp.json`,import.meta.url).href;export{e as default};

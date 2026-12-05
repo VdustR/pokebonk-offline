@@ -1,0 +1,1 @@
+var e=new URL(`en-CPS49TCs-mx9dj4qd.json`,import.meta.url).href;export{e as default};
