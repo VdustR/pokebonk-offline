@@ -1,5 +1,10 @@
 # PokéBonk Offline
 
+> [!IMPORTANT]
+> **This repository is archived and no longer maintained.**
+>
+> Existing releases remain available as-is, with no further updates planned. For the best and latest experience—including multiplayer and live online events—please play on the official website at [pokebonk.com](https://pokebonk.com/).
+
 Unofficial, fully bundled [PokéBonk](https://pokebonk.com/) unlock-all apps for Electron desktop and Android. All game resources ship inside each package, saves stay local, and the game runs without an account or internet connection. There is no PWA, service worker, or Pages deployment.
 
 ## Download and play
