@@ -66,6 +66,7 @@ try {
   await app.evaluate(({app,BrowserWindow})=>{app.focus({steal:true});BrowserWindow.getAllWindows()[0]?.focus();});
   await page.waitForFunction(()=>document.hasFocus());
   await page.waitForFunction(()=>window.__pokebonkLocalApp?.meta?.profile?.localSandbox,null,{timeout:120000});
+  await page.locator('.mm-nav').waitFor({state:'visible',timeout:30000});
   await dismissMenuNotices(page);
   const assertHealthy=()=>{assert.deepEqual(missing,[],'Missing native resource');assert.deepEqual(errors,[],'Native renderer error');};
   if(smoke)await checkNativeSmoke(page,metadata,assertHealthy);

@@ -5,6 +5,14 @@ import assert from 'node:assert/strict';
 import {record,text} from '../types/data.ts';
 import {writeFile} from 'node:fs/promises';
 
+export async function dismissNewbieTour(page: Page, timeout = 1500) {
+  const skip=page.locator('.tour:not(.coach)').getByRole('button',{name:/^跳過/});
+  if(await skip.waitFor({state:'visible',timeout}).then(()=>true,()=>false)) {
+    await skip.click();
+    await page.locator('.tour:not(.coach)').waitFor({state:'hidden'});
+  }
+}
+
 export async function dismissMenuNotices(page: Page) {
   const gpu=page.getByRole('button',{name:'知道了',exact:true});
   const welcome=page.locator('.nb-card .nb-later');
@@ -53,6 +61,7 @@ export async function checkGame(page: Page,metadata: BuildMetadata,label: string
   await page.getByRole('button',{name:/^成就 /}).waitFor({state:'visible',timeout:120000});
   await dismissMenuNotices(page);
   await page.getByRole('button',{name:'寶藏',exact:true}).click();
+  await dismissNewbieTour(page);
   const treasureWheels=[...metadata.treasures].sort((a,b)=>b.series-a.series);
   assert.ok(treasureWheels.length>0,'Treasure acceptance needs the reviewed catalog');
   const treasureTabs=page.locator('.tz-w');
@@ -104,11 +113,13 @@ export async function checkGame(page: Page,metadata: BuildMetadata,label: string
   assert.ok(metadata.itemIcons.length>0);
   await page.evaluate(async paths=>{await Promise.all(paths.map(async path=>{const image=new Image();image.src='/'+path;await image.decode();if(!image.naturalWidth)throw new Error('Undecoded catalog icon: '+path);}));},[...metadata.statusIcons,...metadata.reactionIcons,...metadata.itemIcons]);
   await page.getByRole('button',{name:/^成就 /}).click();
+  await dismissNewbieTour(page);
   await loadAchievementCards(page,metadata.achievements);
   const general=await page.locator('.q-card.done').count();
   await page.getByRole('button',{name:'外觀',exact:true}).click();
   await loadAchievementCards(page,metadata.achievements);
   assert.equal(general+await page.locator('.q-card.done').count(),metadata.achievements);
+  await dismissNewbieTour(page,300);
   await page.getByRole('button',{name:'Esc 返回',exact:true}).click();
   await page.evaluate(async()=>{await window.__pokebonkLocalApp.backend.chooseStarter(null,150);localStorage.setItem('native-proof','saved');});
   await page.reload();
@@ -118,6 +129,7 @@ export async function checkGame(page: Page,metadata: BuildMetadata,label: string
   await dismissMenuNotices(page);
   await page.getByRole('button',{name:/^開始遊戲/}).click();
   await page.locator('.ls-tile').first().waitFor({state:'visible'});
+  await dismissNewbieTour(page,2000);
   assert.equal(await page.locator('.ls-tile').count(),metadata.league);
   assert.ok((await page.locator('.ls-tile').evaluateAll(tiles=>tiles.map(tile=>tile.querySelectorAll('.ls-wins i').length))).every(count=>count===3));
   await page.locator('.ls-tile').and(page.getByRole('button',{name:'超夢',exact:true})).click();

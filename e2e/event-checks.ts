@@ -7,7 +7,16 @@ export async function checkEventAssets(page:Page) {
   // required assets even after their event has ended.
   if(!await card.count())return;
   await card.click();
-  await page.locator('.br-frame,.ev-scr').first().waitFor({state:'visible'});
+  await page.locator('.br-frame,.ev-scr,.ev-tz-card').first().waitFor({state:'visible'});
+  if(await page.locator('.ev-tz-card').count()>0) {
+    const canvas=page.locator('.ev-tz-card canvas').first();
+    await canvas.waitFor({state:'visible'});
+    assert.ok(await canvas.evaluate(element=>element instanceof HTMLCanvasElement&&element.width>0&&element.height>0),'Event teaser canvas must render');
+    await page.screenshot({path:'evidence/electron-event-teaser.png'});
+    await page.locator('.ev-tz-card button').click();
+    await page.locator('.ev-tz-card').waitFor({state:'hidden'});
+    return;
+  }
   const rush=await page.locator('.br-frame').count()>0;
   const tabs=page.locator(rush?'.br-nav button':'.ev-tabs .pill');
   await tabs.first().waitFor({state:'visible'});

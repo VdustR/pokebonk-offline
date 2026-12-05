@@ -5,7 +5,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {checkVictory,decodeVictoryImages,missingGraphicsNotice} from './victory-checks.ts';
-import {dismissMenuNotices} from './game-checks.ts';
+import {dismissMenuNotices,dismissNewbieTour} from './game-checks.ts';
 
 export async function checkVictoryRegression(game:string,executablePath?:string,negativeControl=false) {
   const userData=await mkdtemp(path.join(os.tmpdir(),'pokebonk-victory-'));
@@ -25,6 +25,7 @@ export async function checkVictoryRegression(game:string,executablePath?:string,
     page.on('response',response=>{if(response.status()>=400)missing.push(response.status()+' '+response.url());});
     page.on('requestfailed',request=>{if(request.resourceType()==='image')failed.push(request.url()+': '+request.failure()?.errorText);});
     await page.waitForFunction(()=>window.__pokebonkLocalApp?.meta?.profile?.localSandbox,null,{timeout:120000});
+    await page.locator('.mm-nav').waitFor({state:'visible',timeout:30000});
     await dismissMenuNotices(page);
     for(const config of [{species:4,biome:'forest',tier:0},{species:150,biome:'iris',tier:2}]) {
       const images=await checkVictory(page,config);
@@ -54,6 +55,7 @@ export async function checkVictoryRegression(game:string,executablePath?:string,
         assert.ok(failed.every(entry=>entry.includes('/assets/victory-regression-missing.png')));
         missing.length=0;failed.length=0;
       }
+      await dismissNewbieTour(page);
       await page.locator('.sm-foot').getByRole('button',{name:'選單',exact:true}).click();
       await page.locator('.mm-nav').waitFor({state:'visible'});
     }
