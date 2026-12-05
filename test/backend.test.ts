@@ -9,13 +9,13 @@ import type {Profile} from '../types/profile.d.ts';
 import {record} from '../types/data.ts';
 
 const template = await readFile('dist/runtime/local-backend.js', 'utf8');
-function backend(storage = new Map<string,string>(), fault?:(operation:string,key:string)=>void,johto=false): SandboxBackend {
+function backend(storage = new Map<string,string>(), fault?:(operation:string,key:string)=>void,regionalRoster=false,seasonActions:Record<string,unknown>={}): SandboxBackend {
   const defaults = () => ({ settings:{audio:1},league:[],unlocked:[],seen:[],forms:[],shinies:[],classics:[],research:{},lab:{},biomes:{},bag:{},cosmetics:[],itemsOff:[],quests:{},counters:{},runs:[],stardust:0 });
-  const context = { structuredClone,crypto:webcrypto,TextEncoder,Date,document:{title:''},
+  const context = { seasonActions,structuredClone,crypto:webcrypto,TextEncoder,Date,document:{title:''},
     localStorage:{getItem:(key:string)=>storage.get(key)??null,setItem:(key:string,value:string)=>{fault?.('set',key);storage.set(key,value)},removeItem:(key:string)=>{fault?.('remove',key);storage.delete(key)}},
-    __PROFILE__:defaults,__SEASON__:()=>({season:johto?3:2}),__ROSTER__:[{id:4},{id:150},...johto?[{id:152},{id:155}]:[]],__REGISTRY__:{pokemon:[{id:4},{id:5},{id:150},...johto?[{id:152},{id:155}]:[]],get:(id:number)=>({family:id}),root:(id:number)=>({id})},
+    __PROFILE__:defaults,__SEASON__:()=>({season:regionalRoster?5:2}),__ROSTER__:[{id:4},{id:150},...regionalRoster?[{id:152},{id:155},{id:252},{id:258}]:[]],__REGISTRY__:{pokemon:[{id:4},{id:5},{id:150},...regionalRoster?[{id:152},{id:155},{id:252},{id:258}]:[]],get:(id:number)=>({family:id}),root:(id:number)=>({id})},
     __TREASURES__:[{id:'fire',starter:4,prizes:[{id:'candy',cosmetics:[]},{id:'grand',cosmetics:['tlook:4:4','frame:tr-fire-2']}]},{id:'water',starter:7,prizes:[{id:'look',cosmetics:['tlook:7:3']}]}],__LAB__:[{id:'move',max:4}],__ITEMS__:[{key:'soda-pop'}],__BIOMES__:[{id:'forest',size:100},{id:'future'}],__EVENTS__:[],__MEDALS__:4,__REFRESH__:(profile:Profile)=>{for(const period of ['daily','weekly'] as const)profile[period]??={ids:['task1','task2','task3'],prog:[],claimed:[]};},__TASK__:()=>({goal:3}),__QUESTS__:[{id:"kills100",title:"Veteran"},{id:"look4",look:{member:4,n:1}}],__SCORE__:()=>0,__COSMETICS__:['frame:master'],__PREPARATIONS__:['rare-candy','honey'] };
-  const value: unknown = new vm.Script(template+'\n;createLocalSandboxBackend()').runInNewContext(context);
+  const value: unknown = new vm.Script(template+'\n;createLocalSandboxBackend(seasonActions)').runInNewContext(context);
   const api=record(value);
   for (const method of ['loadProfile','savePrefs','chooseStarter','startRun','finishRun']) assert.equal(typeof api[method],'function');
   // The VM executes the compiled implementation, which implements this contract.
@@ -31,6 +31,23 @@ test('new profile unlocks catalogs and reload preserves preferences and starter'
   assert.equal(p.stardust,1e9);assert.equal(p.league.length,2);assert.equal(p.lab['move'],4);assert.equal(p.itemsOwned[0],'soda-pop');
   p.settings['audio']=0;await b.savePrefs(null,p);await b.chooseStarter(null,150);
   const reload=await backend(storage).loadProfile();assert.equal(reload.lastSpecies,150);assert.equal(reload.settings['audio'],0);
+});
+test('season actions persist together and a failed batch leaves the prior profile intact',async()=>{
+  const storage=new Map<string,string>();
+  const b=backend(storage,undefined,false,{
+    daycare:(p:Profile,a:Record<string,unknown>)=>{p['plant']=a['berry'];},
+    pass:(p:Profile,level:number)=>{p['passLevel']=level;},
+    login:(p:Profile)=>{p['claimedLogin']=true;},
+    bond:()=>{throw new Error('Invalid bond');}
+  });
+  await b.loadProfile();
+  await b.actions(null,[{k:'dc',a:{berry:'zreza'}},{k:'pass',lv:2},{k:'login'}]);
+  const saved=storage.get('pokebonk.local.profile.v1');
+  const restored=await backend(storage).loadProfile();
+  assert.equal(restored['plant'],'zreza');assert.equal(restored['passLevel'],2);assert.equal(restored['claimedLogin'],true);
+  await assert.rejects(b.actions(null,[{k:'dc',a:{berry:'other'}},{k:'bond',n:3}]),/Invalid bond/);
+  assert.equal(storage.get('pokebonk.local.profile.v1'),saved);
+  assert.equal((await b.actions(null,[]))['plant'],'zreza');
 });
 test('finished runs persist counters and finite rewards without external fetch',async()=>{
   const b=backend();await b.loadProfile();const ticket=await b.startRun(null,{boosts:[]});
@@ -190,15 +207,15 @@ test('startup rejects corrupt or incompatible recovery data before writing the p
   }
 });
 
-test('Johto profiles unlock their starter and forms while preserving an existing choice',async()=>{
+test('regional profiles unlock available starters and preserve previous choices',async()=>{
   const storage=new Map<string,string>(),api=backend(storage,undefined,true),fresh=await api.loadProfile();
-  assert.equal(fresh.starterJ,152);
+  assert.equal(fresh.starterJ,152);assert.equal(fresh.starterH,252);
   assert.ok(Array.isArray(fresh.johtoForms)&&fresh.johtoForms.includes(155));
-  fresh.starterJ=155;fresh.lastSpecies=150;fresh.counters['kills']=23;
+  fresh.starterJ=155;fresh.starterH=258;fresh.lastSpecies=150;fresh.counters['kills']=23;
   storage.set('pokebonk.local.profile.v1',JSON.stringify(fresh));
   const restored=await backend(storage,undefined,true).loadProfile();
-  assert.equal(restored.starterJ,155);assert.equal(restored.lastSpecies,150);assert.equal(restored.counters['kills'],23);
-  for(const invalid of [{starterJ:'155'},{johtoForms:['152']}]){
+  assert.equal(restored.starterJ,155);assert.equal(restored.starterH,258);assert.equal(restored.lastSpecies,150);assert.equal(restored.counters['kills'],23);
+  for(const invalid of [{starterJ:'155'},{starterH:'258'},{johtoForms:['152']}]){
     const raw=JSON.stringify(invalid),bad=new Map([['pokebonk.local.profile.v1',raw]]);
     await assert.rejects(backend(bad,undefined,true).loadProfile());
     assert.equal(bad.get('pokebonk.local.profile.v1'),raw);

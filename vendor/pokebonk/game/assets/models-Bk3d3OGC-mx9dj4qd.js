@@ -1,0 +1,1 @@
+export{t as loadModel}from"./models-CUxRe_8i-mx9dj4qd.js";

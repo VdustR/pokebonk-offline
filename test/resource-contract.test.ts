@@ -14,7 +14,9 @@ test('requirements remain independent of a self-consistent downloaded-file manif
   ]);
   const music=['menu','halloween-menu','johto-menu','ingame1','ingame2','ingame3','ingame4','ingame5','boss']
     .map(track=>`assets/music/${track}.mp3`);
-  for(const missing of [...stellar,...music,png,webp,'assets/env/iris/tiles/grass.png','assets/ui/relics/r-comet.png','assets/ui/frames/top100.png','assets/ui/frames/type-fire.png','assets/ui/frames/mon-master.png']) {
+  const seasonFive=['assets/env/whirldeep/vault.png','assets/daycare/b_casa.png','assets/ui/pass/ch-sea.png','assets/ui/banners/t/bp-pillar.jpg','assets/models/dc_slab_c.glb','assets/ui/icons/dc-puesto.png','assets/models/mumu_barn.glb','assets/models/arborada_institute.glb'];
+  seasonFive.push('assets/ui/frames/mf.png','assets/ui/frames/lg-377-1.png','assets/ui/frames/lg-386-3.png');
+  for(const missing of [...seasonFive,...stellar,...music,png,webp,'assets/env/iris/tiles/grass.png','assets/ui/relics/r-comet.png','assets/ui/frames/top100.png','assets/ui/frames/type-fire.png','assets/ui/frames/mon-master.png']) {
     const inventory=new Set(files.keys());inventory.delete(missing);
     assert.throws(()=>assertRequiredResources(inventory,contract),/Missing required resource/);
   }

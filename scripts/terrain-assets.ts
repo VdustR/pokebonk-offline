@@ -1,7 +1,23 @@
 import type {AnyNode} from 'acorn';
 import type {ModuleGraph} from './module-graph.ts';
-import {nodesOf,nodes,one,literal,maybeName,nameOf} from './source.ts';
+import {nodesOf,nodes,one,literal,maybeName,nameOf,requireNode} from './source.ts';
 import {objectArray,text} from '../types/data.ts';
+
+function panoramaPacks(test:AnyNode,parameter:string):string[] {
+  if(test.type==='LogicalExpression'&&test.operator==='||')return [...panoramaPacks(test.left,parameter),...panoramaPacks(test.right,parameter)];
+  const pack=test.type==='BinaryExpression'&&test.operator==='==='&&maybeName(test.left)===parameter?literal(test.right):undefined;
+  if(typeof pack!=='string'||!/^[-\w]+$/.test(pack))throw new Error('Unsupported panorama region condition');
+  return [pack];
+}
+
+function panoramaLayers(node:AnyNode) {
+  if(node.type!=='ArrayExpression'||!node.elements.length)throw new Error('Missing panorama layers');
+  return node.elements.map(row=>{
+    const layer=row?.type==='ArrayExpression'?literal(row.elements[0]):undefined;
+    if(typeof layer!=='string'||!/^pano_\w+$/.test(layer))throw new Error('Invalid panorama layer');
+    return layer;
+  });
+}
 
 export function inspectTerrainAssets(graph:ModuleGraph,values:Record<string,unknown>) {
   const required=new Set<string>(),panoramas=new Set<string>();
@@ -9,7 +25,13 @@ export function inspectTerrainAssets(graph:ModuleGraph,values:Record<string,unkn
   const biomes=one(Object.values(values).filter(objectArray).filter(entries=>entries.some(entry=>entry['id']==='forest'&&entry['size'])),'terrain biome catalog');
   const tileLoader=one(graph.modules.flatMap(module=>nodesOf(module.tree,'FunctionDeclaration',node=>nodesOf(node,'TemplateLiteral',node=>node.quasis.some(part=>part.value.raw==='/tiles/')).length===1).map(node=>({module,node,binding:nameOf(node.id)}))),'tile loader');
   const addTiles=(region:unknown,array:AnyNode)=>{
-    const id=safe(region);if(array.type!=='ArrayExpression'||!array.elements.length)throw new Error('Unsupported terrain tile catalog');
+    const id=safe(region);
+    if(array.type==='Identifier') {
+      const owner=graph.resolve(tileLoader.module.name,array.name);
+      if(owner.node.type!=='VariableDeclarator'||owner.node.init?.type!=='ArrayExpression')throw new Error('Unsupported terrain tile binding');
+      array=owner.node.init;
+    }
+    if(array.type!=='ArrayExpression'||!array.elements.length)throw new Error('Unsupported terrain tile catalog');
     for(const element of array.elements)required.add(`assets/env/${id}/tiles/${safe(literal(element))}.png`);
     panoramas.add(id);
   };
@@ -50,6 +72,20 @@ export function inspectTerrainAssets(graph:ModuleGraph,values:Record<string,unkn
     const mapIcons=nodesOf(module.tree,'VariableDeclarator',node=>node.init?.type==='ArrowFunctionExpression'&&node.init.body.type==='TemplateLiteral'&&node.init.body.quasis[0]?.value.raw==='ui/icons/map-').map(node=>nameOf(node.id));
     for(const call of nodesOf(module.tree,'CallExpression',node=>mapIcons.includes(maybeName(node.callee)??''))){const value=literal(call.arguments[0]);if(typeof value==='string')required.add(`assets/ui/icons/map-${safe(value)}.png`);}
   }
-  for(const region of panoramas)for(const layer of ['pano_far','pano_near'])required.add(`assets/env/${region}/${layer}.png`);
+  const producers=graph.modules.flatMap(module=>nodesOf(module.tree,'MethodDefinition',method=>maybeName(method.key)==='buildPanorama'&&method.value.params.length===1));
+  const layersByPack=new Map<string,string[]>();
+  let defaultLayers=['pano_far','pano_near'];
+  if(producers.length) {
+    const method=one(producers,'regional panorama producer'),parameter=nameOf(method.value.params[0]);
+    const catalog=one(nodesOf(method,'VariableDeclarator',decl=>decl.init?.type==='ConditionalExpression'&&nodes(decl.init,n=>literal(n)==='pano_far').length>0),'regional panorama layers');
+    let branch=requireNode(catalog.init,'ConditionalExpression');
+    for(;;) {
+      const layers=panoramaLayers(branch.consequent);
+      for(const pack of panoramaPacks(branch.test,parameter)){layersByPack.set(pack,layers);panoramas.add(pack);}
+      if(branch.alternate.type!=='ConditionalExpression'){defaultLayers=panoramaLayers(branch.alternate);break;}
+      branch=branch.alternate;
+    }
+  }
+  for(const region of panoramas)for(const layer of layersByPack.get(region)??defaultLayers)required.add(`assets/env/${region}/${layer}.png`);
   return [...required].sort();
 }

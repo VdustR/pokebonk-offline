@@ -1,1 +1,0 @@
-export{ot as showFriends}from"./menus-CHFUZXM4-mx4gr24k.js";

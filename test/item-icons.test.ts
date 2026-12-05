@@ -42,3 +42,10 @@ test('preparation-only items require their own icon even without an items JSON r
   const source=config+"const preparations=[{id:'rare-candy',desc:'Level up'},{id:'new-preparation',desc:'Future'}];";
   assert.ok(inspectItemIcons(source,data).includes('assets/items/new-preparation.png'));
 });
+
+test('a filtered held-item view preserves the full catalog and rejects unrelated candidates',()=>{
+  const source=config.replace("key:'held',mods:[]","key:'held',mods:[]},{key:'event',mods:[]");
+  const filtered=source+"const available=held.filter(item=>item.key!=='event');";
+  assert.ok(inspectItemIcons(filtered,data).includes('assets/items/event.png'));
+  assert.throws(()=>inspectItemIcons(filtered+"const other=[{key:'extra',mods:[]}];",data),/held item catalog/);
+});

@@ -1,5 +1,5 @@
 import {graphCatalogs} from './graph-catalogs.ts';
-import {inspectModularIcons,inspectModularAssets,mythicCosmeticIds} from './modular-resources.ts';
+import {inspectModularIcons,inspectModularAssets,mythicCosmeticIds,seasonModule} from './modular-resources.ts';
 import {nodesOf,literal,maybeName,one} from './source.ts';
 import {inspectReleaseIcons} from './release-icons.ts';
 import {treasureAssetPaths,inspectTreasureCatalog} from './treasure-catalog.ts';
@@ -38,7 +38,7 @@ const mythicContext=modules.graph&&mythicModule?graphCatalogs(modules.graph,myth
 const cosmetics=modules.graph?one(modules.graph.modules.filter(module=>nodesOf(module.tree,'FunctionDeclaration',node=>node.params.length===4&&['shiny','spectral','classic','m1','m2'].every(style=>nodesOf(node,'SwitchCase',node=>literal(node.test)===style).length>0)).length===1),'wardrobe module'):undefined;
 const cosmeticContext=modules.graph&&cosmetics?graphCatalogs(modules.graph,cosmetics):undefined;
 const itemIcons=inspectItemIcons(modules.config.source,JSON.parse(await readFile(path.join(root,'data/items.json'),'utf8')),assetContext);
-const modularAssets=modules.graph&&assetContext?inspectModularAssets(modules.graph,assetContext.values,JSON.parse(await readFile(path.join(root,'data/formsprites.json'),'utf8')),mythicContext?.values):[];
+const modularAssets=modules.graph&&assetContext?inspectModularAssets(modules.graph,assetContext.values,JSON.parse(await readFile(path.join(root,'data/formsprites.json'),'utf8')),mythicContext?.values,graphCatalogs(modules.graph,seasonModule(modules.graph)).values):[];
 const treasures=inspectTreasureCatalog(cosmetics?.source??modules.config.source,cosmeticContext).map(wheel=>({id:wheel.id,starter:wheel.starter,series:wheel.series,prizes:wheel.prizes.map(prize=>prize.id),cosmetics:wheel.prizes.flatMap(prize=>prize.cosmetics)}));
 if(JSON.stringify(meta.treasures)!==JSON.stringify(treasures)||JSON.stringify(meta.mythicCosmetics)!==JSON.stringify(mythicContext?mythicCosmeticIds(mythicContext.values):[]))throw new Error('Appearance metadata does not match catalogs');
 const spriteAssets=inspectAnimatedSprites(JSON.parse(await readFile(path.join(root,'data/sprites.json'),'utf8')));
@@ -50,7 +50,7 @@ for(const name of inspectMutationAssets(modules.config.source,cosmeticContext)) 
  if(!bytes.subarray(0,signature.length).equals(signature))throw new Error(`Invalid mutation image: ${name}`);
 }
 if(JSON.stringify(meta.itemIcons)!==JSON.stringify(itemIcons))throw new Error('Item icon metadata does not match catalogs');
-for(const name of [...statusIcons,...reactionIcons,...(graphIcons?.goalIcons??[]),...modularAssets,...itemIcons,...spriteAssets,...treasureAssetPaths(cosmetics?.source??modules.config.source,cosmeticContext),...(graphIcons?.releaseIcons??inspectReleaseIcons(modules.menus.source))]) {
+for(const name of [...statusIcons,...reactionIcons,...(graphIcons?.goalIcons??[]),...(graphIcons?.daycareIcons??[]),...modularAssets,...itemIcons,...spriteAssets,...treasureAssetPaths(cosmetics?.source??modules.config.source,cosmeticContext),...(graphIcons?.releaseIcons??inspectReleaseIcons(modules.menus.source))]) {
  if(!names.has(name))throw new Error(`Missing catalog icon: ${name}`);
  const bytes=await readFile(path.join(root,name));
  if(name.endsWith('.png')&&!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw new Error(`Invalid catalog PNG: ${name}`);

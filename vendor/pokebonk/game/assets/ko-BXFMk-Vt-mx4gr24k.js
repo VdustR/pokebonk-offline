@@ -1,1 +1,0 @@
-var e=new URL(`ko-DX44PK89-mx4gr24k.json`,import.meta.url).href;export{e as default};

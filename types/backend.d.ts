@@ -1,6 +1,7 @@
-import type {ReadyProfile, RunConfig, RunResult, RunTicket} from './profile.d.ts';
+import type {ProfileAction, ReadyProfile, RunConfig, RunResult, RunTicket} from './profile.d.ts';
 export interface SandboxBackend {
   loadProfile(): Promise<ReadyProfile>;
+  actions(account:unknown,actions:ProfileAction[]):Promise<ReadyProfile>;
   savePrefs(account: unknown, profile: unknown): Promise<void>;
   chooseStarter(account: unknown, species: number): Promise<ReadyProfile>;
   startRun(account: unknown, config: RunConfig): Promise<RunTicket>;
